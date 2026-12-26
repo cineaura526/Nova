@@ -1,24 +1,29 @@
-name: Build APK
+name: Build apps
 on: [push, workflow_dispatch]
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: if [ -f nova-final.zip ]; then unzip -o nova-final.zip -x '.github/*'; fi
+      - run: unzip -o nova-final.zip -x '.github/*'
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
       - run: flutter create --platforms=android --org com.example .
-      - run: rm -rf test
-      - run: cp -r icons/* android/app/src/main/res/
-      - run: sed -i 's/android:label="[^"]*"/android:label="NOVA"/' android/app/src/main/AndroidManifest.xml
-      # Release builds need internet permission.
-      - run: sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
-      - run: flutter pub get
-      - run: flutter build apk --release
+      - run: rm -rf test && cp -r icons/* android/app/src/main/res/ && python3 android_setup.py
+      - run: flutter pub get && flutter build apk --release
       - uses: actions/upload-artifact@v4
-        with:
-          name: nova-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+        with: { name: nova-apk, path: build/app/outputs/flutter-apk/app-release.apk }
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o nova-final.zip -x '.github/*'
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter create --platforms=ios --org com.example . && rm -rf test && bash ios_setup.sh
+      - run: flutter pub get && flutter build ios --release --no-codesign
+      - run: mkdir Payload && cp -r build/ios/iphoneos/Runner.app Payload/ && zip -r nova-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: nova-ios-unsigned, path: nova-unsigned.ipa }
